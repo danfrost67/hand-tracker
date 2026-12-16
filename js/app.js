@@ -4,7 +4,7 @@ import {
   niceLadder, STREETS, MIN_PLAYERS, MAX_PLAYERS,
 } from './poker.js';
 
-const APP_VERSION = '0.1.1';
+const APP_VERSION = '0.1.2';
 const app = document.getElementById('app');
 
 // ---------- settings (small, per device) ----------
@@ -160,13 +160,13 @@ function browserBanner() {
 // ---------- toast ----------
 
 let toastTimer;
-function toast(msg, undo) {
+function toast(msg, onTap, label = 'Undo', ms = onTap ? 6000 : 2500) {
   const t = document.getElementById('toast');
-  t.innerHTML = `<span>${esc(msg)}</span>${undo ? '<button>Undo</button>' : ''}`;
+  t.innerHTML = `<span>${esc(msg)}</span>${onTap ? `<button>${esc(label)}</button>` : ''}`;
   t.hidden = false;
-  if (undo) t.querySelector('button').onclick = () => { t.hidden = true; undo(); };
+  if (onTap) t.querySelector('button').onclick = () => { t.hidden = true; onTap(); };
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { t.hidden = true; }, undo ? 6000 : 2500);
+  toastTimer = setTimeout(() => { t.hidden = true; }, ms);
 }
 
 // ---------- screens ----------
@@ -678,6 +678,7 @@ function renderSettings() {
     <div class="card">
       <h2>Data</h2>
       <button class="btn block" data-act="exportAll">Export all hands (CSV)</button>
+      <button class="btn block" data-act="checkUpdate">Check for updates</button>
       <p class="muted small">Until sync is set up, export a CSV after each session as a backup.</p>
     </div>
     <p class="muted small center">Hand Tracker ${APP_VERSION}</p>
@@ -759,6 +760,12 @@ const actions = {
   deleteSession,
   exportSession: id => exportCsv(id),
   exportAll: () => exportCsv(null),
+  checkUpdate: async () => {
+    const reg = await navigator.serviceWorker?.getRegistration();
+    if (!reg) return location.reload();
+    await reg.update();
+    toast(reg.installing || reg.waiting ? 'Downloading update…' : `You're on the latest version (${APP_VERSION})`);
+  },
   dismissBanner: () => {
     try { sessionStorage.setItem(BANNER_KEY, '1'); } catch {}
     render();
@@ -888,8 +895,23 @@ window.addEventListener('unhandledrejection', e => toast(`Error: ${e.reason?.mes
 
 // ---------- start ----------
 
+// Look for a new version on launch and whenever the app comes back to the
+// foreground; offer a reload once it has been downloaded.
+function registerServiceWorker() {
+  if (!('serviceWorker' in navigator)) return;
+  const hadController = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (hadController) toast('New version ready', () => location.reload(), 'Reload', 15000);
+  });
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg => {
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') reg.update().catch(() => {});
+    });
+  }).catch(() => {});
+}
+
 async function init() {
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  registerServiceWorker();
   navigator.storage?.persist?.().catch(() => {});
   const active = (await db.all('sessions')).find(s => !s.endedAt);
   return active ? showHand(active.id) : showHome();

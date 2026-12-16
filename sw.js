@@ -1,6 +1,8 @@
 // Offline support: serve from cache immediately, refresh the cache in the
-// background. A new deploy shows up the next time the app is opened.
-const CACHE = 'ht-v2';
+// background. Bump CACHE on every deploy; the page offers a reload when the
+// new worker takes over. Fetches bypass the HTTP cache so a new version
+// never gets filled with stale files.
+const CACHE = 'ht-v3';
 const ASSETS = [
   './', 'index.html', 'styles.css', 'manifest.webmanifest',
   'js/app.js', 'js/db.js', 'js/poker.js',
@@ -8,7 +10,7 @@ const ASSETS = [
 ];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)));
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS.map(url => new Request(url, { cache: 'reload' })))));
   self.skipWaiting();
 });
 
@@ -24,7 +26,7 @@ self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
   const network = caches.open(CACHE).then(cache =>
-    fetch(req).then(res => {
+    fetch(req.url, { cache: 'no-cache' }).then(res => {
       if (res.ok) cache.put(req, res.clone());
       return res;
     }),
