@@ -304,6 +304,30 @@ input:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: 
 
 .recon { margin-top: 16px; display: grid; gap: 4px; }
 
+.banner {
+  margin-bottom: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--gold);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--gold) 12%, var(--surface));
+  font-size: 14px;
+}
+.banner b { display: block; color: var(--gold); margin-bottom: 4px; font-size: 15px; }
+.banner button {
+  display: block;
+  margin-top: 8px;
+  padding: 6px 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 14px;
+  text-decoration: underline;
+}
+
+.facts { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 0 0 8px; }
+.facts dt { color: var(--muted); }
+.facts dd { margin: 0; }
+
 /* ---------- toast ---------- */
 
 #toast {

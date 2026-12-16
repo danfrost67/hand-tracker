@@ -1,6 +1,6 @@
 // Offline support: serve from cache immediately, refresh the cache in the
 // background. A new deploy shows up the next time the app is opened.
-const CACHE = 'ht-v1';
+const CACHE = 'ht-v2';
 const ASSETS = [
   './', 'index.html', 'styles.css', 'manifest.webmanifest',
   'js/app.js', 'js/db.js', 'js/poker.js',

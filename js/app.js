@@ -4,7 +4,7 @@ import {
   niceLadder, STREETS, MIN_PLAYERS, MAX_PLAYERS,
 } from './poker.js';
 
-const APP_VERSION = '0.1.0';
+const APP_VERSION = '0.1.1';
 const app = document.getElementById('app');
 
 // ---------- settings (small, per device) ----------
@@ -121,6 +121,42 @@ const stepper = (value, act) =>
 
 const miss = key => (state.missing?.has(key) ? 'missing' : '');
 
+// ---------- where the app is running ----------
+
+// Each browser and the Home Screen app keep separate data on iOS, so warn
+// when the app is open in a browser tab.
+const BANNER_KEY = 'ht.bannerDismissed';
+const isStandalone = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent);
+
+function browserName() {
+  const ua = navigator.userAgent;
+  if (/CriOS/.test(ua)) return 'Chrome';
+  if (/FxiOS/.test(ua)) return 'Firefox';
+  if (/EdgiOS|Edg\//.test(ua)) return 'Edge';
+  if (/Chrome\//.test(ua)) return 'Chrome';
+  if (/Safari\//.test(ua)) return 'Safari';
+  return 'a browser';
+}
+
+function installHint() {
+  if (!isIOS()) return 'use your browser menu and choose Install app or Add to Home Screen';
+  return /CriOS|FxiOS|EdgiOS/.test(navigator.userAgent)
+    ? 'tap the Share icon in the address bar, then Add to Home Screen'
+    : 'tap Share (the square with an arrow), then Add to Home Screen';
+}
+
+function browserBanner() {
+  if (isStandalone()) return '';
+  try { if (sessionStorage.getItem(BANNER_KEY)) return ''; } catch {}
+  const b = browserName();
+  return `<div class="banner">
+    <b>You're in ${b}, not the Home Screen app.</b>
+    Hands saved here stay in ${b} and won't appear in the app. To install it, ${installHint()}, then open Hands from your Home Screen.
+    <button data-act="dismissBanner">Dismiss</button>
+  </div>`;
+}
+
 // ---------- toast ----------
 
 let toastTimer;
@@ -168,6 +204,7 @@ function renderHome() {
   return `
   <header class="bar"><h1>Hand Tracker</h1><button class="icon" data-act="settings" aria-label="Settings">⚙︎</button></header>
   <main class="pad">
+    ${browserBanner()}
     ${active ? `
       <div class="card">
         <div class="eyebrow">In progress</div>
@@ -208,6 +245,7 @@ function renderNewSession() {
   return `
   <header class="bar"><button class="icon" data-act="home" aria-label="Back">‹</button><h1>New session</h1></header>
   <main class="pad form">
+    ${browserBanner()}
     <div class="seg">${chip('Cash game', !isT, 'draftType', 'cash')}${chip('Tournament', isT, 'draftType', 'tourney')}</div>
     <label class="field"><span>Venue</span><input data-field="venue" value="${esc(d.venue)}" autocomplete="off" placeholder="Where are you playing?"></label>
     ${settings.venues.length ? `<div class="chips scroll">${settings.venues.slice(0, 8).map(v => chip(v, v === d.venue, 'draftVenue', v)).join('')}</div>` : ''}
@@ -332,6 +370,7 @@ function renderHand() {
     ${editing ? '' : `<span class="net ${sign(net)}">${signed(net, type)}</span><button class="icon" data-act="history" aria-label="Session hands">☰</button>`}
   </header>
   <main class="pad hand ${played || editing ? 'has-savebar' : ''}">
+    ${editing ? '' : browserBanner()}
     <div class="meta">
       ${stepper(f.tableSize, 'size')}
       <button class="chip poschip ${state.panel === 'pos' ? 'on' : ''}" data-act="panel" data-arg="pos">${f.position}</button>
@@ -604,7 +643,12 @@ async function deleteSession() {
 // Settings
 
 async function showSettings() {
-  state.persisted = await navigator.storage?.persisted?.().catch(() => false);
+  const [persisted, sessions, hands] = await Promise.all([
+    navigator.storage?.persisted?.().catch(() => false),
+    db.all('sessions'),
+    db.all('hands'),
+  ]);
+  state.device = { persisted, sessions: sessions.length, hands: hands.length };
   show('settings');
 }
 
@@ -612,6 +656,16 @@ function renderSettings() {
   return `
   <header class="bar"><button class="icon" data-act="home" aria-label="Back">‹</button><h1>Settings</h1></header>
   <main class="pad">
+    <div class="card">
+      <h2>This device</h2>
+      <dl class="facts">
+        <dt>Running as</dt><dd>${isStandalone() ? 'Home Screen app' : `Browser tab (${browserName()})`}</dd>
+        <dt>Stored here</dt><dd>${state.device.sessions} sessions, ${state.device.hands} hands</dd>
+        <dt>Storage</dt><dd>${state.device.persisted ? 'Protected from automatic clearing' : 'Not protected (iOS may clear it if unused)'}</dd>
+      </dl>
+      <p class="muted small">${isStandalone() ? 'Hands logged in a browser tab are stored separately and don’t appear here.'
+        : `This data stays in ${browserName()}. The Home Screen app keeps its own, separate data. To install it, ${installHint()}.`}</p>
+    </div>
     <div class="card">
       <h2>Google Sheet sync</h2>
       <p class="muted">Coming next: hands sync automatically to a Google Sheet in your account, and a summary is emailed to you when a session ends.</p>
@@ -624,8 +678,7 @@ function renderSettings() {
     <div class="card">
       <h2>Data</h2>
       <button class="btn block" data-act="exportAll">Export all hands (CSV)</button>
-      <p class="muted small">${state.persisted ? 'Storage is protected from automatic clearing.'
-        : 'Add this app to your Home Screen so iOS keeps its data. Until sync is set up, export a CSV after each session as a backup.'}</p>
+      <p class="muted small">Until sync is set up, export a CSV after each session as a backup.</p>
     </div>
     <p class="muted small center">Hand Tracker ${APP_VERSION}</p>
   </main>`;
@@ -706,6 +759,10 @@ const actions = {
   deleteSession,
   exportSession: id => exportCsv(id),
   exportAll: () => exportCsv(null),
+  dismissBanner: () => {
+    try { sessionStorage.setItem(BANNER_KEY, '1'); } catch {}
+    render();
+  },
   removeVenue: v => { settings.venues = settings.venues.filter(x => x !== v); saveSettings(); render(); },
 
   // new session
